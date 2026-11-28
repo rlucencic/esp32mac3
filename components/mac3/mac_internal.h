@@ -163,6 +163,7 @@ void mac_poke8(uint32_t address, uint8_t value);
 void mac_poke16(uint32_t address, uint16_t value);
 void mac_poke32(uint32_t address, uint32_t value);
 bool mac_ram_range(uint32_t address, uint32_t len);
+void mac_fetch_flush(void);         /* the windows changed: the opcode fetch's page forgotten (mac_fetch.h) */
 void mac_ram_write(uint32_t address, const uint8_t *src, uint32_t len);
 void mac_ram_read(uint32_t address, uint8_t *dst, uint32_t len);
 uint32_t mac_ram_top(void);         /* end of RAM as the Mac sees it */

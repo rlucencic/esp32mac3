@@ -119,6 +119,18 @@ Shared:
   accesses (`mac_peek*`, `mac_poke*`) take the Mac's logical addresses:
   RAM maps straight on both machines. `mac_ptr()` is a pointer as the Mac
   means it (24 bits in 24-bit mode, `MMU32Bit` at $CB2).
+  **The opcode's fetch through a pointer** (`mac_fetch.h`, TODO 1): Musashi's
+  `m68k_read_instr_16` hook (the header `-include`d into Musashi's sources
+  by the top `CMakeLists.txt` and the host Makefile: esp32emu unchanged)
+  reads the current page's words through a host pointer into RAM or ROM
+  while translation on or off, the supervisor bit and the MMU's cached
+  translation of the page (its `m68ki_mmu_last` entry: tag and physical
+  page) are as they were; else `mem.c`'s `mac_read_instr_16()` translates
+  and reads as before and fills the pointer for a page of plain RAM or ROM
+  (not VRAM or I/O, not a page across a window's end). Pages fetched in the
+  window after a PMOVE never fill it (the MMU keeps no translation there).
+  The memory map changing (`lc.c`'s and `sonora.c`'s `update_windows()`,
+  24/32-bit mode, a reset) empties it: `mac_fetch_flush()`.
 - `via.c` (VIA1), `pvia.c` (the pseudo-VIA: the V8's decodes A4/A1/A0 and
   has the RAM and video config; Sonora's decodes A4-A0, nothing on 0, 1 and
   the sense bits), `egret.c` (Egret, and VIA1's wiring: PA $D5 on the V8,
@@ -191,6 +203,17 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
   the host's instructions and pictures the same to the instruction
   (`docs/cpu-cost-2026-11-28.md`). Delivering MMU faults (TODO 2) would
   need it back: they are bus errors.
+- **The opcode's fetch through a pointer gained less than its profile
+  share**: the MMU's translation and the callback for every instruction
+  word were ~11% of core 1; the pointer's check (the page, translation on,
+  the supervisor bit, the MMU entry's tag and physical page: ~26 P4
+  instructions with the dispatch) is ~11% again, evenly spread over its
+  instructions, and the 6% of words that miss (a branch to another page)
+  another 3.5% in `mac_read_instr_16()`. The LC III 8.9 → 9.4 MHz idle
+  (+5%), 7.0 → 7.65 scrolling (+9%); the LC II 99% scrolling, core 1
+  66% idle. Cheaper would be a pointer the CPU core empties itself when
+  the supervisor bit or the MMU's state changes (esp32emu, every
+  project's build).
 - **The presenter slows the CPU while the screen changes**: it renders
   every line of a changed frame to find the changed ones (core 0, 32-34%
   busy scrolling a window), and the CPU on core 1 then runs 12-14% slower
@@ -244,7 +267,9 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
   of PSRAM (3.1 MB with the setup screen open). Since 2026-11-28 (no bus
   errors, 8 MB): the LC III 8.9 MHz idle (36%), 7.0 scrolling the Finder's
   window (28%); the LC II 15.67 MHz idle (core 1 70%), 15.1 scrolling
-  (96%) (`docs/cpu-cost-2026-11-28.md`: the workloads, the measurement
+  (96%); with the fetch pointer the LC III 9.4 MHz idle (37%), 7.65
+  scrolling (31%), the LC II 15.67 idle (core 1 66%), 15.5 scrolling
+  (99%) (`docs/cpu-cost-2026-11-28.md`: the workloads, the measurement
   build, the profiles). The setup screen's rows,
   the pointer (`P`), About This Computer (8,192K on the LC II) checked.
   Not checked by ear or hand: sound, Bluetooth, the Tab5 Keyboard; not
@@ -281,11 +306,11 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
 
 ## Open items
 
-- The CPU's speed on the board (TODO 1, 4): the opcode's fetch through the
-  MMU and the callbacks (~11% of core 1 inside `m68k_execute()` and part of
-  the callbacks') and the presenter's change detection (12-14% of the CPU
-  while the screen changes) are the next levers; the LC III at 36% of its
-  speed idle.
+- The CPU's speed on the board (TODO 1, 4): the presenter's change
+  detection (12-14% of the CPU while the screen changes) is the next
+  lever, then the data accesses through the MMU and the callbacks
+  (`m68ki_read_16_fc` and the like, ~25% of core 1); the LC III at 37% of
+  its speed idle (9.4 MHz, since the fetch pointer).
 - The LC II's BoxFlag (an LC's, see the lessons).
 - Sound volume (DFAC via Egret), the ASC's volume registers: ignored.
 - No SCSI devices, serial ports, floppy hardware (disk images instead), no

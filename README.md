@@ -84,8 +84,8 @@ all are built on the shared runtime
   by default on both
 - **Always in real time** (sound, clock, mouse): the 68030 runs as fast as
   the board keeps up, at most the model's own speed. On the Tab5 that's
-  an LC II's full speed at the idle Finder (96% while drawing), and about
-  36% of an LC III (see Limitations); the web page shows the speed live
+  an LC II's full speed at the idle Finder (99% while drawing), and about
+  37% of an LC III (see Limitations); the web page shows the speed live
 - The startup chime, system beeps and sound through the Apple Sound Chip,
   on the Tab5's speaker
 - The clock is set from the internet; each model's parameter RAM (the
@@ -279,7 +279,9 @@ So the clock, the sound and the mouse stay real while the CPU gives what the
 board has.
 
 The MMU translates every access, instruction fetches included; a small cache
-of recently used pages keeps that to about 2% of the emulation's time. The
+of recently used pages keeps that to about 2% of the emulation's time, and
+the instructions of the page the CPU runs in come through a pointer while
+its translation stays the same. The
 ROMs are patched in memory, every patch checked against the expected bytes:
 no ROM checksum test, and the `.Sony` floppy driver replaced by esp32mac's
 small paravirtual one, which reads and writes disk images block by block:
@@ -309,8 +311,8 @@ options and the lessons learned along the way.
 
 - **Speed**: the Tab5 emulates a little more than an LC II's worth of
   68030. At the idle Finder the LC II runs at its full speed (15.67 MHz,
-  with time to spare), the LC III at ~36% of its own (8.9 MHz: a little
-  faster than the LC II, not much); scrolling a Finder window, 96% and 28%.
+  with time to spare), the LC III at ~37% of its own (9.4 MHz: a little
+  faster than the LC II, not much); scrolling a Finder window, 99% and 31%.
   The LC III's bigger memory and video are there all the same.
 - New. On the Tab5, both machines start Mac OS 7.6.1 and run it in real
   time in 256 colours at 640×480; the setup screen and the pointer work

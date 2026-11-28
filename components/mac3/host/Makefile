@@ -5,7 +5,7 @@ EMUDBG    := ../../../../esp32emu/components/emudbg
 DISKSPACE := ../../../../esp32emu/components/diskspace
 MAC       := ..
 BUILD     := build
-CFLAGS    := -O2 -g -Wall -DM68K_68030 -DM68K_NO_BUS_ERRORS -DM68K_INSTRUCTION_HOOK=2 -I$(MAC)/include -I$(MAC) -I$(MUSASHI) -I$(MUSASHI)/musashi -I$(MUSASHI)/generated -I$(EMUDBG)/include -I$(DISKSPACE)/include
+CFLAGS    := -O2 -g -Wall -DM68K_68030 -DM68K_NO_BUS_ERRORS -DM68K_INSTRUCTION_HOOK=2 -include $(MAC)/mac_fetch.h -I$(MAC)/include -I$(MAC) -I$(MUSASHI) -I$(MUSASHI)/musashi -I$(MUSASHI)/generated -I$(EMUDBG)/include -I$(DISKSPACE)/include
 
 MAC_SRCS  := $(wildcard $(MAC)/*.c)
 M68K_SRCS := $(MUSASHI)/musashi/m68kcpu.c $(MUSASHI)/musashi/m68kdasm.c \

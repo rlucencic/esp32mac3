@@ -25,6 +25,11 @@ if(IDF_TARGET STREQUAL "esp32p4")
 endif()
 project(esp32mac3)
 
+# The 68030's opcode fetch through a page pointer: Musashi's
+# m68k_read_instr_16 hook (components/mac3/mac_fetch.h), given to its sources
+idf_component_get_property(musashi_lib musashi COMPONENT_LIB)
+target_compile_options(${musashi_lib} PRIVATE "-include" "${CMAKE_CURRENT_LIST_DIR}/components/mac3/mac_fetch.h")
+
 # Macintosh ROM images (not in git) go to their own partitions on "idf.py
 # flash": the LC II's and the LC III's
 foreach(rom lc2 lc3)

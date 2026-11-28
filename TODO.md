@@ -2,22 +2,16 @@
 
 Proposed work in priority order. See [Development](README.md#development) for the current project.
 
-1. **Fetch the 68030's instructions through a pointer; tell the presenter
-   which lines changed.** Measured (2026-11-28,
-   `docs/cpu-cost-2026-11-28.md`): both models run ~7.5 M Musashi cycles a
-   second on the Tab5; Musashi's register copy for bus errors (15% of core
-   1) is gone (`CONFIG_M68K_NO_BUS_ERRORS`: the LC III 7.1 → 8.9 MHz idle,
-   the LC II at full speed). What's left:
-   - The opcode's fetch: the MMU's translation and the read inside
-     `m68k_execute()` (~11% of core 1) and the callbacks behind it. A
-     pointer into RAM or ROM for the current page, kept while the MMU's
-     state, the function code and the page stay the same (esp32emu's
-     `CONFIG_M68K_PROGRAM_READS` and `CONFIG_M68K_HOST_LOOP`, as the
-     Amiga's 68EC020); check the host's instruction counts and pictures
-     the same, the Tab5's cycles a second up.
-   - The presenter renders every line of a changed frame to find the
-     changed ones; the CPU runs 12-14% slower while it does. A bit a line
-     set where the CPU writes VRAM would tell it which.
+1. **Tell the presenter which lines changed.** Measured (2026-11-28,
+   `docs/cpu-cost-2026-11-28.md`): Musashi's register copy for bus errors
+   (15% of core 1) is gone (`CONFIG_M68K_NO_BUS_ERRORS`) and the opcodes
+   come through a pointer (`mac_fetch.h`): the LC III 7.1 → 9.4 MHz idle,
+   the LC II at full speed (99% scrolling a window). What's left here: the
+   presenter renders every line of a changed frame to find the changed
+   ones, and the CPU runs 12-14% slower while it does (the LC III 9.4 →
+   7.65 MHz scrolling). A bit a line set where the CPU writes VRAM
+   (Sonora's and the V8's) would tell it which; check the host's pictures
+   the same, the Tab5's cycles a second while scrolling up.
 
 2. **Scope 68030 MMU fault delivery.** Start with a host guest program that
    touches an unmapped or write-protected page. Check translation, fault
@@ -29,10 +23,9 @@ Proposed work in priority order. See [Development](README.md#development) for th
    selection. Compare colour ramps with the host and check the LC II’s expected
    depth limit at 640×480.
 
-4. **Translate the LC III's 68030 code into RISC-V.** The LC III gets 8.9 of
-   its 25 MHz (36%, since 2026-11-28) with the interpreter at ~80% of core
-   1. Start once item 1's fetch path is in and Musashi's own work is still
-   the cost.
+4. **Translate the LC III's 68030 code into RISC-V.** The LC III gets 9.4 of
+   its 25 MHz (37%, since 2026-11-28, with item 1's fetch pointer) with the
+   interpreter at ~80% of core 1: Musashi's own work is still the cost.
    - **What to reuse.** esp32ami's translating core for the A1200's 68EC020
      (`../esp32ami/docs/jit-design-2026-11-27.md`). Hot code reached by a
      jump becomes blocks of up to 16 instructions, run as RISC-V. Exits

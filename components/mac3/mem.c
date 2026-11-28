@@ -11,6 +11,14 @@
 #include <string.h>
 #include "m68k.h"
 #include "mac_internal.h"
+#include "mac_fetch.h"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#include "m68kcpu.h"                        /* (the MMU's page cache, the CPU's state: the opcode fetch) */
+#pragma GCC diagnostic pop
 
 static inline uint16_t rd16(const uint8_t *mem, uint32_t offset)
 {
@@ -157,6 +165,66 @@ void MAC_HOT m68k_write_memory_32(unsigned int address, unsigned int value)
     }
     slow_write16(a, value >> 16);
     slow_write16((a + 2) & mac.addr_mask, value & 0xFFFF);
+}
+
+/* ---- The opcode fetch (mac_fetch.h) ---- */
+
+static mac_fetch_entry_t s_fetch_ident;     /* (translation off: what the check reads) */
+mac_fetch_t mac_fetch = { .page = 1, .mask = ~0u, .ent = &s_fetch_ident };
+
+/* The windows changed (or the machine started): no page kept */
+void mac_fetch_flush(void)
+{
+    mac_fetch.page = 1;
+}
+
+/* The opcode at logical address a as m68k_read_instr_16() read it before
+ * (m68ki_read_16_fc() with the program's function code: the MMU's
+ * translation, then the read); then its page kept when all of it is plain
+ * RAM or one repeat of the ROM and the MMU keeps its translation (not in
+ * the window after a PMOVE where the old mapping still holds: the MMU
+ * doesn't keep those) */
+unsigned int MAC_HOT mac_read_instr_16(unsigned int a)
+{
+    unsigned int fc = FLAG_S | FUNCTION_CODE_USER_PROGRAM;
+    int mmu = PMMU_ENABLED;
+    unsigned int p = mmu ? pmmu_translate(a, fc, 0) : a;
+    unsigned int v = m68k_read_memory_16(p);
+
+    uint32_t mask = mmu ? m68ki_cpu.mmu_page_mask : 0xFFFFF000u, size = ~mask + 1;
+    const mac_fetch_entry_t *ent = &s_fetch_ident;
+    if (mmu) {
+        uint32_t i = ((fc & 7) << 5) | ((a >> m68ki_cpu.mmu_page_shift) & 15);
+        ent = (const mac_fetch_entry_t *)&m68ki_mmu_last[i];
+        if (ent->tag != ((a & mask) | 1) || ent->phys != (p & mask)) {
+            return v;
+        }
+    }
+    /* (m68k_read_memory_16()'s order: RAM, then the ROM) */
+    uint32_t pb = p & mask & mac.addr_mask;
+    const uint8_t *base = NULL;
+    if (pb < mac.ram_window) {
+        if (size <= mac.ram_window - pb) {
+            base = mac.ram + pb;
+        }
+    } else {
+        uint32_t r = pb - mac.rom_base;
+        if (r < mac.rom_window && size <= mac.rom_window - r && (r & mac.rom_mask) + size <= mac.rom_mask + 1) {
+            base = mac.rom + (r & mac.rom_mask);
+        }
+    }
+    if (base == NULL) {
+        return v;
+    }
+    mac_fetch.page = a & mask;
+    mac_fetch.mask = mask;
+    mac_fetch.host = (uintptr_t)base - (a & mask);
+    mac_fetch.ent = ent;
+    mac_fetch.tag = ent->tag;
+    mac_fetch.phys = ent->phys;
+    mac_fetch.mmu = mmu;
+    mac_fetch.s = FLAG_S;
+    return v;
 }
 
 /* ---- Side-effect-free access for the emulator ----

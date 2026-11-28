@@ -37,6 +37,7 @@ static void update_windows(void)
 {
     mac.ram_window = mac.overlay ? 0 : mac.ram_size;
     mac.rom_window = mac.overlay ? 0 : SPACE;
+    mac_fetch_flush();
 }
 
 static void set_overlay(bool on)

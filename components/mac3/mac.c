@@ -261,6 +261,7 @@ void mac_interrupt_switch(void)
 void mac_reset(void)
 {
     s_reset_pending = false;
+    mac_fetch_flush();
     for (int ev = 0; ev < EV_COUNT; ev++) {
         mac.events[ev] = EV_NEVER;
     }

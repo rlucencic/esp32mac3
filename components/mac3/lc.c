@@ -56,6 +56,7 @@ static void update_windows(void)
     }
     mac.ram_window = pages * MB;
     mac.rom_window = mac.overlay ? 0 : MB;
+    mac_fetch_flush();
 }
 
 static void map_ram(uint32_t address, uint8_t *host, uint32_t size)
@@ -107,6 +108,7 @@ static void set_overlay(bool on)
 void lc_set_24bit(bool on)
 {
     mac.addr_mask = on ? 0x00FFFFFF : 0x80FFFFFF;
+    mac_fetch_flush();
 }
 
 /* ---- I/O ---- */
