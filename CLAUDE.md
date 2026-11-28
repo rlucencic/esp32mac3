@@ -52,6 +52,10 @@ bash -c '. $IDF_PATH/export.sh >/dev/null 2>&1; \
 - `CONFIG_M68K_68030=y` (`sdkconfig.defaults`) makes `../esp32emu`'s
   Musashi a 68030 with its MMU (the `M68K_CPU` choice; `-DM68K_68030` in the
   host build). Its FPU is always there (both Macs take a 68882 in a slot).
+  `CONFIG_M68K_NO_BUS_ERRORS=y` (`-DM68K_NO_BUS_ERRORS`): the Macs never
+  raise a bus error, so Musashi doesn't copy its 16 registers before every
+  instruction (see the lessons). The defaults don't change an existing
+  `build-tab5/sdkconfig`: set it there too.
 - `../esp32emu/tools/emu_console.py PORT log N | screenshot F.png | lcd F.png | send "cmd" ... | info | reset | profile ELF`
   with the IDF venv's Python (`-I`). `curl http://macintosh3.local/api/status`.
   The web page's machine card (`status_rows()` in `main.c`, the core's
@@ -173,11 +177,27 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
   `pmmu_translate_addr()` took 41% of core 1. An inline cache of 16 recent
   pages per function code and direction (`mmu_last`, m68kcpu.h) brought it
   to ~2%. Forcing the access helpers inline gained nothing.
-- **The Tab5 runs about an LC II's worth of 68030**: the LC II at 92% of
-  its speed on the idle Finder, the LC III at 27% of its own (6.9 MHz, the
-  interpreter at ~85% of core 1). `main.c`'s controller (as esp32ste's
-  Fastest) keeps the Mac's time real (sound, clock, mouse) and runs the
-  CPU as fast as the frames still come in time, at most the model's speed.
+- **The Tab5 runs about an LC II's worth of 68030**: ~7.5 M Musashi cycles
+  a second on both models (2026-11-28, before the change below): the LC
+  II at 96% of its speed on the idle Finder, the LC III at 28% of its own
+  (7.1 MHz). `main.c`'s controller (as esp32ste's Fastest) keeps the
+  Mac's time real (sound, clock, mouse) and runs the CPU as fast as the
+  frames still come in time, at most the model's speed.
+- **Musashi copied its 16 registers before every instruction for bus
+  errors the Macs never raise**: `m68ki_save_da()`, inlined into
+  `m68k_execute()`, was 15% of core 1. `CONFIG_M68K_NO_BUS_ERRORS` leaves
+  it out: the LC III 7.1 → 8.9 MHz idle (36%), 5.6 → 7.0 scrolling a
+  window; the LC II at its full speed idle (core 1 70%), 96% scrolling;
+  the host's instructions and pictures the same to the instruction
+  (`docs/cpu-cost-2026-11-28.md`). Delivering MMU faults (TODO 2) would
+  need it back: they are bus errors.
+- **The presenter slows the CPU while the screen changes**: it renders
+  every line of a changed frame to find the changed ones (core 0, 32-34%
+  busy scrolling a window), and the CPU on core 1 then runs 12-14% slower
+  (PSRAM, the shared cache). Measured with the screen's signature frozen.
+- **The status's System row says "68030 at 25 MHz" for the LC III**:
+  the model's text. The speed is the CPU row's ("68030 at 8.9 MHz (36% of
+  the LC III's)"); a script reading the first match read the model.
 - **The LC II ROM calls the LC II an LC** (BoxFlag $0D): its product table
   has one V8 record (VIA ID bits as on the LC, which MAME gives every V8).
   Mac OS 7.6.1's About This Computer says "Macintosh" for all three (LC,
@@ -221,7 +241,11 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
 - Measured on the Tab5 (2026-10-18), 7.6.1 from the SD card, idle Finder:
   LC II 8 MB 100% real time, CPU 14.5 MHz (92%), core 1 ~85%; LC III 8 and
   20 MB 100% real time, CPU 6.9 MHz (27%), core 1 ~84%; 20 MB leaves 3.3 MB
-  of PSRAM (3.1 MB with the setup screen open). The setup screen's rows,
+  of PSRAM (3.1 MB with the setup screen open). Since 2026-11-28 (no bus
+  errors, 8 MB): the LC III 8.9 MHz idle (36%), 7.0 scrolling the Finder's
+  window (28%); the LC II 15.67 MHz idle (core 1 70%), 15.1 scrolling
+  (96%) (`docs/cpu-cost-2026-11-28.md`: the workloads, the measurement
+  build, the profiles). The setup screen's rows,
   the pointer (`P`), About This Computer (8,192K on the LC II) checked.
   Not checked by ear or hand: sound, Bluetooth, the Tab5 Keyboard; not
   tried on the board: the 12" monitor, other depths.
@@ -257,8 +281,11 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
 
 ## Open items
 
-- The CPU's speed on the board: a faster interpreter (a direct opcode fetch
-  from RAM/ROM pages, say) would help the LC III most.
+- The CPU's speed on the board (TODO 1, 4): the opcode's fetch through the
+  MMU and the callbacks (~11% of core 1 inside `m68k_execute()` and part of
+  the callbacks') and the presenter's change detection (12-14% of the CPU
+  while the screen changes) are the next levers; the LC III at 36% of its
+  speed idle.
 - The LC II's BoxFlag (an LC's, see the lessons).
 - Sound volume (DFAC via Egret), the ASC's volume registers: ignored.
 - No SCSI devices, serial ports, floppy hardware (disk images instead), no

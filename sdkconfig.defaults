@@ -105,3 +105,6 @@ CONFIG_EMU_HOSTNAME="macintosh3"
 
 # The CPU core (../esp32emu/components/musashi): a 68030 with its MMU
 CONFIG_M68K_68030=y
+# The Macs never raise bus errors (no m68k_bus_error(); MMU faults logged only):
+# no copy of the 16 registers before every instruction (15% of core 1)
+CONFIG_M68K_NO_BUS_ERRORS=y
