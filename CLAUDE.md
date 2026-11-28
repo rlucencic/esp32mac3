@@ -119,7 +119,7 @@ Shared:
   accesses (`mac_peek*`, `mac_poke*`) take the Mac's logical addresses:
   RAM maps straight on both machines. `mac_ptr()` is a pointer as the Mac
   means it (24 bits in 24-bit mode, `MMU32Bit` at $CB2).
-  **The opcode's fetch through a pointer** (`mac_fetch.h`, TODO 1): Musashi's
+  **The opcode's fetch through a pointer** (`mac_fetch.h`, 2026-11-28): Musashi's
   `m68k_read_instr_16` hook (the header `-include`d into Musashi's sources
   by the top `CMakeLists.txt` and the host Makefile: esp32emu unchanged)
   reads the current page's words through a host pointer into RAM or ROM
@@ -131,6 +131,15 @@ Shared:
   window after a PMOVE never fill it (the MMU keeps no translation there).
   The memory map changing (`lc.c`'s and `sonora.c`'s `update_windows()`,
   24/32-bit mode, a reset) empties it: `mac_fetch_flush()`.
+  **The presenter's line keys** (2026-11-28, esp32emu's optional `line_key()`):
+  every VRAM write counts in `video_written[]`, a counter a 512-byte piece
+  (`vram_wrote()` after the store: `mem.c`'s write8/16/32, `lc.c`'s and
+  `sonora.c`'s byte paths); `video.c`'s `video_line_key()` adds the
+  counters of the pieces a line covers to a count of the palette's and
+  mode's changes (`picture_changed()`, wherever `ar.changed` is set) and
+  the depth. Every term only grows: a changed line gets a new key. The
+  presenter then looks after every frame and draws only those lines (and
+  all of them every 2 s). A new way into VRAM must call `vram_wrote()`.
 - `via.c` (VIA1), `pvia.c` (the pseudo-VIA: the V8's decodes A4/A1/A0 and
   has the RAM and video config; Sonora's decodes A4-A0, nothing on 0, 1 and
   the sense bits), `egret.c` (Egret, and VIA1's wiring: PA $D5 on the V8,
@@ -201,7 +210,7 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
   it out: the LC III 7.1 → 8.9 MHz idle (36%), 5.6 → 7.0 scrolling a
   window; the LC II at its full speed idle (core 1 70%), 96% scrolling;
   the host's instructions and pictures the same to the instruction
-  (`docs/cpu-cost-2026-11-28.md`). Delivering MMU faults (TODO 2) would
+  (`docs/cpu-cost-2026-11-28.md`). Delivering MMU faults (TODO 1) would
   need it back: they are bus errors.
 - **The opcode's fetch through a pointer gained less than its profile
   share**: the MMU's translation and the callback for every instruction
@@ -214,10 +223,16 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
   66% idle. Cheaper would be a pointer the CPU core empties itself when
   the supervisor bit or the MMU's state changes (esp32emu, every
   project's build).
-- **The presenter slows the CPU while the screen changes**: it renders
-  every line of a changed frame to find the changed ones (core 0, 32-34%
-  busy scrolling a window), and the CPU on core 1 then runs 12-14% slower
-  (PSRAM, the shared cache). Measured with the screen's signature frozen.
+- **The presenter slows the CPU by what it writes into PSRAM, not by its
+  own work**: rendering every line of a changed frame to find the changed
+  ones cost the CPU 12-14% while scrolling. Line keys took that work from
+  14.4% to 4.0% of core 0, and the LC III's CPU gained nothing (7.65 →
+  7.62 M cycles a second): the presenter drew 1.4-1.7 times the rows
+  instead, each written into the landscape copy and read back and written
+  again by the PPA. Rows sent from internal RAM straight to the panel (a
+  quarter of the traffic) made 2.2 times the pictures cost less than the
+  old presenter's: 7.53 → 8.08 M (`docs/cpu-cost-2026-11-28.md`). Count
+  a change's PSRAM bytes, not its instructions.
 - **The status's System row says "68030 at 25 MHz" for the LC III**:
   the model's text. The speed is the CPU row's ("68030 at 8.9 MHz (36% of
   the LC III's)"); a script reading the first match read the model.
@@ -252,7 +267,9 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
   `MAC_RING=<pc>[-<end>]|0:<n>` (+ `MAC_RING_JUMPS`: the jumps before a PC,
   or before the first slide through zeros), `MAC_DIS=<addr>[:<n>]`,
   `MAC_PCHIST=[<from>:]<to>`, `MAC_REGS`, `MAC_IO=1|<hex block mask>`,
-  `MAC_EGRET`, `MAC_MONITOR=12`, `MAC_WAV=<file>`, `MAC_DEBUG=<port>`. MMU
+  `MAC_EGRET`, `MAC_MONITOR=12`, `MAC_WAV=<file>`, `MAC_DEBUG=<port>`,
+  `MAC_KEYCHECK` (every line rendered after each frame and compared: a
+  change under an unchanged line key stops the run). MMU
   faults are logged ("68030 MMU: ..."). Runs ~20x (LC III) to ~60x (LC II)
   real time.
 - Checked on the host (2026-10-18): Mac OS 7.6.1 from an uncompressed copy
@@ -306,11 +323,11 @@ $40800000 (ROMBase), in 24-bit mode at $800000.
 
 ## Open items
 
-- The CPU's speed on the board (TODO 1, 4): the presenter's change
-  detection (12-14% of the CPU while the screen changes) is the next
-  lever, then the data accesses through the MMU and the callbacks
-  (`m68ki_read_16_fc` and the like, ~25% of core 1); the LC III at 37% of
-  its speed idle (9.4 MHz, since the fetch pointer).
+- The CPU's speed on the board (TODO 3): the data accesses through the
+  MMU and the callbacks (`m68ki_read_16_fc` and the like, ~25% of core 1)
+  are the next lever; the LC III at 37% of its speed idle (9.4 MHz), 32%
+  scrolling a window (8.1 MHz, since the line keys and strips), the LC II
+  at full speed in both.
 - The LC II's BoxFlag (an LC's, see the lessons).
 - Sound volume (DFAC via Egret), the ASC's volume registers: ignored.
 - No SCSI devices, serial ports, floppy hardware (disk images instead), no

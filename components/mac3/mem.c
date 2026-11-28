@@ -118,7 +118,7 @@ void MAC_HOT m68k_write_memory_8(unsigned int address, unsigned int value)
     uint32_t v = a - mac.vram_base;
     if (v < mac.vram_window) {
         mac.vram[v ^ 1] = value;
-        mac.vram_written = true;
+        vram_wrote(v, v);
         return;
     }
     mac.ops->write8(a, value);
@@ -135,7 +135,7 @@ void MAC_HOT m68k_write_memory_16(unsigned int address, unsigned int value)
         uint32_t v = a - mac.vram_base;
         if (v < mac.vram_window) {
             wr16(mac.vram, v, value);
-            mac.vram_written = true;
+            vram_wrote(v, v);           /* (v even: v + 1 in the same piece) */
             return;
         }
     }
@@ -155,7 +155,7 @@ void MAC_HOT m68k_write_memory_32(unsigned int address, unsigned int value)
         if (v + 2 < mac.vram_window) {
             wr16(mac.vram, v, value >> 16);
             wr16(mac.vram, v + 2, value & 0xFFFF);
-            mac.vram_written = true;
+            vram_wrote(v, v + 2);
             return;
         }
         if (!(a & 2)) {

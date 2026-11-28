@@ -709,6 +709,7 @@ static const emu_machine_t machine = {
     .screen_mode = screen_mode,
     .screen_signature = mac_screen_signature,
     .render_line = mac_render_line_rgb565,
+    .line_key = mac_line_key,
     .audio_hz = MAC_AUDIO_HZ,
     .audio_enable = mac_audio_enable,
     .audio_render = mac_audio_render,

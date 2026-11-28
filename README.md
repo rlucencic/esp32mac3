@@ -84,8 +84,8 @@ all are built on the shared runtime
   by default on both
 - **Always in real time** (sound, clock, mouse): the 68030 runs as fast as
   the board keeps up, at most the model's own speed. On the Tab5 that's
-  an LC II's full speed at the idle Finder (99% while drawing), and about
-  37% of an LC III (see Limitations); the web page shows the speed live
+  an LC II's full speed (scrolling a window too), and about 37% of an
+  LC III (see Limitations); the web page shows the speed live
 - The startup chime, system beeps and sound through the Apple Sound Chip,
   on the Tab5's speaker
 - The clock is set from the internet; each model's parameter RAM (the
@@ -312,7 +312,10 @@ options and the lessons learned along the way.
 - **Speed**: the Tab5 emulates a little more than an LC II's worth of
   68030. At the idle Finder the LC II runs at its full speed (15.67 MHz,
   with time to spare), the LC III at ~37% of its own (9.4 MHz: a little
-  faster than the LC II, not much); scrolling a Finder window, 99% and 31%.
+  faster than the LC II, not much); scrolling a Finder window, 100% and
+  32%. The panel follows a scrolled window at ~15 pictures a second and
+  shows a pointer's move ~25-30 ms after it (both drawn when the Mac draws
+  them, not every 40 ms).
   The LC III's bigger memory and video are there all the same.
 - New. On the Tab5, both machines start Mac OS 7.6.1 and run it in real
   time in 256 colours at 640×480; the setup screen and the pointer work

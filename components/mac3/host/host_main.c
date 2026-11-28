@@ -36,6 +36,9 @@
  *   MAC_WAV=<file>           record the sound (22255 Hz mono WAV)
  *   MAC_QUIET                no frame summary
  *   MAC_DUMP=<d>:<file>      at the end, drive d's disk as the Mac sees it
+ *   MAC_KEYCHECK             after each frame every line rendered and compared with
+ *                            its key (mac_line_key()): a picture changed under an
+ *                            unchanged key is an error; counts at the end
  *   MAC_DEBUG=<port>         serve the debugger (esp32emu's docs/debugger.md) on
  *                            127.0.0.1:<port> and run in real time until killed
  */
@@ -86,6 +89,47 @@ static void write_ppm(const char *path)
     }
     fclose(f);
     printf("host: screenshot %s\n", path);
+}
+
+/* ---- MAC_KEYCHECK: the presenter's line keys against the lines ---- */
+
+static struct {
+    int w, h;
+    uint32_t keys[MAC_SCREEN_MAX_HEIGHT];
+    uint16_t lines[MAC_SCREEN_MAX_HEIGHT][MAC_SCREEN_MAX_WIDTH];
+    unsigned long checked, keyed, drawn, missed;
+} *s_keys;
+
+/* Every line rendered after each frame: a line whose picture changed while
+ * its key didn't is an error (the board's presenter would keep it stale)
+ */
+static void key_check(int frame)
+{
+    int w, h;
+    mac_screen_size(&w, &h);
+    bool first = w != s_keys->w || h != s_keys->h;
+    s_keys->w = w;
+    s_keys->h = h;
+    uint16_t line[MAC_SCREEN_MAX_WIDTH];
+    for (int y = 0; y < h; y++) {
+        uint32_t key = mac_line_key(y);
+        mac_render_line_rgb565(y, line);
+        bool keyed = key != s_keys->keys[y];
+        bool drawn = memcmp(line, s_keys->lines[y], w * sizeof(uint16_t)) != 0;
+        if (!first) {
+            s_keys->checked++;
+            s_keys->keyed += keyed;
+            s_keys->drawn += drawn;
+            if (drawn && !keyed) {
+                if (s_keys->missed++ < 10) {
+                    printf("host: keycheck: frame %d, line %d changed, its key $%08x didn't\n",
+                           frame, y, key);
+                }
+            }
+        }
+        s_keys->keys[y] = key;
+        memcpy(s_keys->lines[y], line, w * sizeof(uint16_t));
+    }
 }
 
 /* ---- Tracing ---- */
@@ -448,6 +492,9 @@ int main(int argc, char **argv)
     }
 
     emudbg_host_run("MAC_DEBUG", mac_run_frame, 60);
+    if (getenv("MAC_KEYCHECK")) {
+        s_keys = calloc(1, sizeof(*s_keys));
+    }
     clock_t start = clock();
     int hist_from = 0;
     if (getenv("MAC_PCHIST")) {
@@ -469,6 +516,9 @@ int main(int argc, char **argv)
         }
         run_script(f);
         mac_run_frame();
+        if (s_keys) {
+            key_check(f + 1);
+        }
         if (wav) {
             int16_t buf[1024 * 2];
             int n;
@@ -492,6 +542,10 @@ int main(int argc, char **argv)
         mac_get_status(&s);
         printf("%d frames in %.2f s (%.0f%% of real time), PC $%08x, Ticks %u, %d bits%s\n", frames, secs,
                frames / 60.15 / secs * 100, s.pc, s.ticks, mac_screen_depth(), s.halted ? ", HALTED" : "");
+        if (s_keys) {
+            printf("host: keycheck: %lu lines, %lu keys changed, %lu pictures changed, %lu missed\n",
+                   s_keys->checked, s_keys->keyed, s_keys->drawn, s_keys->missed);
+        }
         if (getenv("MAC_REGS")) {
             for (int r = 0; r < 16; r++) {
                 printf("%c%d=%08x%s", r < 8 ? 'D' : 'A', r & 7, m68k_get_reg(NULL, M68K_REG_D0 + r),

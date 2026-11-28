@@ -30,6 +30,20 @@ static struct {
     uint8_t mode, depth, monitor_id, vtest;
 } ar;
 
+/* The presenter's line keys: VRAM's writes a 512-byte piece at a time
+ * (vram_wrote()), and the colour table's and the mode's changes, never
+ * reset: a key only grows, so any change makes it another one
+ */
+uint32_t video_written[MAC_VRAM_SIZE >> VRAM_PIECE_SHIFT];
+static uint32_t s_picture_changes;
+
+static void picture_changed(void)
+{
+    __atomic_signal_fence(__ATOMIC_RELEASE);    /* (after the change itself: vram_wrote()) */
+    ar.changed = true;
+    s_picture_changes++;
+}
+
 static uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b)
 {
     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
@@ -46,12 +60,12 @@ void video_reset(bool sonora)
     }
     ar.mode = 0x9F;
     ar.monitor_id = 8;
-    ar.changed = true;
+    picture_changed();
 }
 
 void video_mode_changed(void)
 {
-    ar.changed = true;
+    picture_changed();
 }
 
 static void next_component(void)
@@ -100,7 +114,7 @@ void ariel_write(uint32_t address, uint8_t value)
         c[ar.component] = value;
         if (ar.component == 2) {
             ar.pens[ar.address] = rgb565(c[0], c[1], c[2]);
-            ar.changed = true;
+            picture_changed();
         }
         next_component();
         break;
@@ -172,11 +186,11 @@ void sonora_vctrl_write(uint32_t address, uint8_t value)
     switch (address & 7) {
     case 0:
         ar.mode = value & 0x9F;
-        ar.changed = true;
+        picture_changed();
         break;
     case 1:
         ar.depth = value & 7;
-        ar.changed = true;
+        picture_changed();
         break;
     case 2:
         ar.monitor_id = value & 0xF;
@@ -212,25 +226,52 @@ int video_screen_depth(void)
     return code <= 4 ? 1 << code : 1;
 }
 
+/* Where screen line y's pixels are in VRAM: from *line, *used bytes (w
+ * pixels at the depth's code); false where the screen shows black
+ */
+static bool line_bytes(int y, int w, int h, int code, uint32_t *line, uint32_t *used)
+{
+    if (y < 0 || y >= h || mac.vram == NULL || code > 4 ||
+        (ar.sonora && ((ar.mode & 0x80) || (ar.mode & 0x1F) != sonora_mode_id()))) {
+        return false;
+    }
+    /* The V8: 1024 bytes a line up to 8 bits; Sonora: packed */
+    uint32_t row = ar.sonora ? (uint32_t)w << code >> 3 : code == 4 ? (uint32_t)w * 2 : 1024;
+    *line = (uint32_t)y * row;
+    *used = (uint32_t)w << code >> 3;
+    return *line + row <= mac.vram_size;
+}
+
+/* The line's VRAM pieces' writes added up, with the colour table's and the
+ * mode's changes and the depth (the LC II's is the pseudo-VIA's register):
+ * as each of them only grows, any change gives another key
+ */
+uint32_t video_line_key(int y)
+{
+    int w, h;
+    video_screen_size(&w, &h);
+    int code = depth_code();
+    uint32_t key = s_picture_changes + ((uint32_t)code << 28), line, used;
+    if (line_bytes(y, w, h, code, &line, &used)) {
+        for (uint32_t p = line >> VRAM_PIECE_SHIFT; p <= (line + used - 1) >> VRAM_PIECE_SHIFT; p++) {
+            key += video_written[p];
+        }
+    }
+    return key;
+}
+
 void video_render_line(int y, uint16_t *dst)
 {
     int w, h;
     video_screen_size(&w, &h);
     int code = depth_code();
-    if (y < 0 || y >= h || mac.vram == NULL || code > 4 ||
-        (ar.sonora && ((ar.mode & 0x80) || (ar.mode & 0x1F) != sonora_mode_id()))) {
+    uint32_t line, used;
+    if (!line_bytes(y, w, h, code, &line, &used)) {
         memset(dst, 0, w * sizeof(uint16_t));
         return;
     }
     const uint8_t *vram = mac.vram;
     const uint16_t *pens = ar.pens;
-    /* The V8: 1024 bytes a line up to 8 bits; Sonora: packed */
-    uint32_t row = ar.sonora ? (uint32_t)w << code >> 3 : code == 4 ? (uint32_t)w * 2 : 1024;
-    uint32_t line = (uint32_t)y * row;
-    if (line + row > mac.vram_size) {
-        memset(dst, 0, w * sizeof(uint16_t));
-        return;
-    }
     switch (code) {
     case 0:
         for (int x = 0; x < w / 8; x++) {

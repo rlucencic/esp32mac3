@@ -140,8 +140,9 @@ static void write8(uint32_t a, uint8_t value)
         return;
     }
     if (a < VRAM_BASE + SPACE) {
-        mac.vram[((a - VRAM_BASE) & (mac.vram_size - 1)) ^ 1] = value;
-        mac.vram_written = true;
+        uint32_t v = (a - VRAM_BASE) & (mac.vram_size - 1);
+        mac.vram[v ^ 1] = value;
+        vram_wrote(v, v);
     }
 }
 
@@ -221,6 +222,7 @@ const model_ops_t sonora_ops = {
     .screen_size = video_screen_size,
     .screen_depth = video_screen_depth,
     .render_line = video_render_line,
+    .line_key = video_line_key,
     .screen_changed = video_screen_changed,
 };
 

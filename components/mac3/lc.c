@@ -190,7 +190,7 @@ static void write8(uint32_t a, uint8_t value)
     uint32_t v = a - VRAM_BASE;
     if (v < LC_VRAM_SIZE) {
         mac.vram[v ^ 1] = value;
-        mac.vram_written = true;
+        vram_wrote(v, v);
         return;
     }
     io_write8(a, value);
@@ -272,6 +272,7 @@ const model_ops_t lc_ops = {
     .screen_size = video_screen_size,
     .screen_depth = video_screen_depth,
     .render_line = video_render_line,
+    .line_key = video_line_key,
     .screen_changed = video_screen_changed,
 };
 

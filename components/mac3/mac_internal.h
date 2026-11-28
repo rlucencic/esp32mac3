@@ -75,6 +75,7 @@ typedef struct {
     void (*screen_size)(int *w, int *h);
     int (*screen_depth)(void);
     void (*render_line)(int y, uint16_t *dst);
+    uint32_t (*line_key)(int y);            /* changes when line y's picture does */
     bool (*screen_changed)(void);           /* since the last call */
 } model_ops_t;
 
@@ -135,6 +136,27 @@ typedef struct {
 
 extern mac_machine_t mac;
 extern const model_ops_t lc_ops, sonora_ops;
+
+/* VRAM's writes counted a 512-byte piece at a time (video.c): a screen
+ * line's key is its pieces' counts added up (video_line_key()), so the
+ * presenter renders only the lines whose keys changed
+ */
+#define VRAM_PIECE_SHIFT 9
+extern uint32_t video_written[MAC_VRAM_SIZE >> VRAM_PIECE_SHIFT];
+
+/* After a write to VRAM offsets first..last (at most a piece apart), its
+ * data already stored: the presenter (core 0) reads a line's key and then
+ * its data, so a key it sees never comes before the data that made it
+ */
+static inline void vram_wrote(uint32_t first, uint32_t last)
+{
+    __atomic_signal_fence(__ATOMIC_RELEASE);
+    video_written[first >> VRAM_PIECE_SHIFT]++;
+    if ((first ^ last) >> VRAM_PIECE_SHIFT) {
+        video_written[last >> VRAM_PIECE_SHIFT]++;
+    }
+    mac.vram_written = true;
+}
 
 /* Host build: MAC_IO=1 logs every I/O access (MAC_IO=<hex mask> of the
  * 8 KB blocks: bit n = $xF00000 + n * $2000)
@@ -268,6 +290,7 @@ void video_mode_changed(void);
 void video_screen_size(int *w, int *h);
 int video_screen_depth(void);
 void video_render_line(int y, uint16_t *dst);
+uint32_t video_line_key(int y);
 bool video_screen_changed(void);
 void video_status(bool *blanked, uint8_t clut[256][3]);    /* (the web page's) */
 

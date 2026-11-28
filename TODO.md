@@ -2,30 +2,22 @@
 
 Proposed work in priority order. See [Development](README.md#development) for the current project.
 
-1. **Tell the presenter which lines changed.** Measured (2026-11-28,
-   `docs/cpu-cost-2026-11-28.md`): Musashi's register copy for bus errors
-   (15% of core 1) is gone (`CONFIG_M68K_NO_BUS_ERRORS`) and the opcodes
-   come through a pointer (`mac_fetch.h`): the LC III 7.1 → 9.4 MHz idle,
-   the LC II at full speed (99% scrolling a window). What's left here: the
-   presenter renders every line of a changed frame to find the changed
-   ones, and the CPU runs 12-14% slower while it does (the LC III 9.4 →
-   7.65 MHz scrolling). A bit a line set where the CPU writes VRAM
-   (Sonora's and the V8's) would tell it which; check the host's pictures
-   the same, the Tab5's cycles a second while scrolling up.
-
-2. **Scope 68030 MMU fault delivery.** Start with a host guest program that
+1. **Scope 68030 MMU fault delivery.** Start with a host guest program that
    touches an unmapped or write-protected page. Check translation, fault
    status, stack frame and restart behavior against a 68030 reference. Boot
    both models as regression checks before trying virtual memory.
 
-3. **Exercise the 12-inch display on the Tab5.** Boot the LC II and LC III into
+2. **Exercise the 12-inch display on the Tab5.** Boot the LC II and LC III into
    512×384 with Thousands enabled, change depth and restart from the saved
    selection. Compare colour ramps with the host and check the LC II’s expected
-   depth limit at 640×480.
+   depth limit at 640×480. First: on the host (2026-11-28) the LC II on the
+   12-inch with PRAM $58 = $84 (thousands) stayed at "Starting Up…" for
+   6000 frames, the build before the line keys too; 8 bits boots.
 
-4. **Translate the LC III's 68030 code into RISC-V.** The LC III gets 9.4 of
-   its 25 MHz (37%, since 2026-11-28, with item 1's fetch pointer) with the
-   interpreter at ~80% of core 1: Musashi's own work is still the cost.
+3. **Translate the LC III's 68030 code into RISC-V.** The LC III gets 9.4 of
+   its 25 MHz (37%, since 2026-11-28, with the fetch pointer; 8.1 MHz
+   scrolling a window) with the interpreter at ~80% of core 1: Musashi's
+   own work is still the cost.
    - **What to reuse.** esp32ami's translating core for the A1200's 68EC020
      (`../esp32ami/docs/jit-design-2026-11-27.md`). Hot code reached by a
      jump becomes blocks of up to 16 instructions, run as RISC-V. Exits
@@ -52,7 +44,8 @@ Proposed work in priority order. See [Development](README.md#development) for th
      cache timing to copy, unlike the A1200.
    - **Checks.** On the host: the extended `jit_test` for the 68030, then
      boots and Finder sessions on both models, giving the same pictures and
-     state as the interpreter. On the Tab5: the LC III's CPU MHz on item 1's
-     workloads against 6.9 MHz, and the LC II no slower.
+     state as the interpreter. On the Tab5: the LC III's CPU MHz on the
+     workloads of `docs/cpu-cost-2026-11-28.md` against 9.4 MHz idle and 8.1
+     scrolling, and the LC II no slower.
    - **Size.** A project of several steps, each checked on its own; the
      shared component first.

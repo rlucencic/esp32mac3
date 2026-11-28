@@ -299,6 +299,11 @@ void mac_render_line_rgb565(int y, uint16_t *dst)
     mac.ops->render_line(y, dst);
 }
 
+uint32_t mac_line_key(int y)
+{
+    return mac.ops ? mac.ops->line_key(y) : 0;
+}
+
 uint32_t mac_screen_signature(void)
 {
     static uint32_t signature = 1;

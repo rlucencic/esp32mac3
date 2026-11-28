@@ -157,6 +157,10 @@ int mac_screen_depth(void);
 /* Render screen line y as RGB565, width pixels */
 void mac_render_line_rgb565(int y, uint16_t *dst);
 
+/* Changes whenever what mac_render_line_rgb565(y) gives does (VRAM written
+ * in the line's bytes, the colour table, the mode); read it before the line */
+uint32_t mac_line_key(int y);
+
 /* Changes when the picture changes (video RAM, colour table or mode written) */
 uint32_t mac_screen_signature(void);
 
