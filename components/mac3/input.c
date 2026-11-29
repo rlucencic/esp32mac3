@@ -38,6 +38,13 @@ static struct {
     int x, y;
 } in;
 
+/* Typed text (mac_type(), stepped by type_frame()) */
+#define TYPE_MAX        1024    /* power of two */
+static char s_type[TYPE_MAX];
+static uint32_t s_type_in, s_type_out;
+static int s_type_phase, s_type_key = -1;
+static bool s_type_shift;
+
 static void push(const input_event_t *ev)
 {
     LOCK();
@@ -73,6 +80,9 @@ void input_reset(void)
     in.absolute = false;
     in.button = false;
     in.button_hold = 0;
+    __atomic_store_n(&s_type_out, __atomic_load_n(&s_type_in, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);
+    s_type_phase = 0;
+    s_type_key = -1;
 }
 
 bool input_next_key(uint8_t *code, bool *down)
@@ -154,9 +164,97 @@ static int clamp(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+/* ---- Typing ----
+ *
+ * mac_type() adds at s_type_in, the emulation types from s_type_out (counts
+ * that run on): a character's key (with Shift where the US layout has it
+ * so) down for 2 frames, up for 2, each once the Mac has taken the keys
+ * before it (the keyboard or ADB hands them over when it asks).
+ */
+#define KEY_SHIFT       0x38
+
+/* Characters by ADB key code, the US layout: plain, with Shift */
+static const char s_plain[] =
+    "asdfhgzxcv\0b" "qweryt123465" "=97-80]ou[ip" "\rlj'k;\\,/nm." "\t `\b";
+static const char s_shifted[] =
+    "ASDFHGZXCV\0B" "QWERYT!@#$^%" "+(&_*)}OU{IP" "\rLJ\"K:|<?NM>" "\t ~\b";
+
+static bool char_key(char c, int *key, bool *shift)
+{
+    c = c == '\n' ? '\r' : c;
+    for (int s = 0; s < 2 && c != 0; s++) {
+        const char *table = s ? s_shifted : s_plain;
+        for (int k = 0; k < (int)sizeof(s_plain) - 1; k++) {
+            if (table[k] == c) {
+                *key = k;
+                *shift = s;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void mac_type(const char *text)
+{
+    LOCK();
+    uint32_t head = s_type_in;
+    for (; *text && head - __atomic_load_n(&s_type_out, __ATOMIC_ACQUIRE) < TYPE_MAX; text++) {
+        s_type[head++ % TYPE_MAX] = *text;
+    }
+    __atomic_store_n(&s_type_in, head, __ATOMIC_RELEASE);
+    UNLOCK();
+}
+
+bool mac_typing(void)
+{
+    return __atomic_load_n(&s_type_in, __ATOMIC_ACQUIRE) != __atomic_load_n(&s_type_out, __ATOMIC_ACQUIRE);
+}
+
+/* A key straight into the key queue (the emulation's side) */
+static void key_now(int code, bool down)
+{
+    if (in.key_head - in.key_tail < KEY_QUEUE) {
+        in.keys[in.key_head % KEY_QUEUE] = (uint8_t)code | (down ? 0 : 0x80);
+        in.key_head++;
+    }
+}
+
+static void type_frame(void)
+{
+    uint32_t out = s_type_out;
+    if (out == __atomic_load_n(&s_type_in, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    if (s_type_phase == 0) {
+        if (input_key_waiting()) {
+            return;                 /* the Mac hasn't taken the last yet */
+        }
+        if (!char_key(s_type[out % TYPE_MAX], &s_type_key, &s_type_shift)) {
+            __atomic_store_n(&s_type_out, out + 1, __ATOMIC_RELEASE);    /* no key types it */
+            return;
+        }
+        if (s_type_shift) {
+            key_now(KEY_SHIFT, true);
+        }
+        key_now(s_type_key, true);
+    } else if (s_type_phase == 2) {
+        key_now(s_type_key, false);
+        if (s_type_shift) {
+            key_now(KEY_SHIFT, false);
+        }
+    }
+    if (++s_type_phase >= 4) {
+        s_type_phase = 0;
+        s_type_key = -1;
+        __atomic_store_n(&s_type_out, out + 1, __ATOMIC_RELEASE);
+    }
+}
+
 void mouse_frame(void)
 {
     drain();
+    type_frame();
     if (!adb_mouse_active()) {
         in.dx = in.dy = 0;
         in.absolute = false;

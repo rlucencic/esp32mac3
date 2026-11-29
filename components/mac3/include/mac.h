@@ -215,6 +215,15 @@ void mac_disk_status(mac_disk_status_t *status);
  */
 void mac_key(uint8_t keycode, bool down);
 
+/* Type text, a key every 4 frames or more, after what's still being typed
+ * (1024 characters waiting at most: the rest left out): the US layout's
+ * keys, with Shift where needed; '\n' Return, '\b' Delete, '\t' Tab. A key
+ * waits till the Mac has taken the one before.
+ */
+void mac_type(const char *text);
+/* Whether a key of typed text is still to come or still down */
+bool mac_typing(void);
+
 /* Relative mouse motion (pixels) and the button */
 void mac_mouse(int dx, int dy, bool button);
 

@@ -8,7 +8,8 @@
  *   MAC_PRAM=<file>          parameter RAM, loaded and saved (256 bytes)
  *   MAC_SCRIPT=<file>        lines "<frame> <command>":
  *                              key <hex> 0|1        Mac key code down / up
- *                              type <text>          type ASCII letters/digits/space
+ *                              type <text>          typed by the core (mac_type(): the US
+ *                                                   layout, \n Return)
  *                              mouse <dx> <dy> <b>  relative motion, button
  *                              pos <x> <y> <b>      pointer at x, y
  *                              shot <file.ppm>      screenshot
@@ -272,49 +273,6 @@ static void load_script(const char *path)
     fclose(f);
 }
 
-/* ASCII to Mac key codes (US layout), for "type" */
-static int ascii_key(char c, bool *shift)
-{
-    static const char *lower = "asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.\0 `";
-    *shift = false;
-    if (c >= 'A' && c <= 'Z') {
-        *shift = true;
-        c = c - 'A' + 'a';
-    }
-    for (int i = 0; lower[i] || i < 0x33; i++) {
-        if (lower[i] == c && c) {
-            return i;
-        }
-    }
-    if (c == '\n') {
-        return 0x24;
-    }
-    return -1;
-}
-
-static int s_type_delay;
-
-static void type_text(const char *text)
-{
-    /* Queued as key events; the keyboard hands them out one at a time */
-    for (const char *p = text; *p; p++) {
-        bool shift;
-        int k = ascii_key(*p, &shift);
-        if (k < 0) {
-            continue;
-        }
-        if (shift) {
-            mac_key(0x38, true);
-        }
-        mac_key(k, true);
-        mac_key(k, false);
-        if (shift) {
-            mac_key(0x38, false);
-        }
-    }
-    (void)s_type_delay;
-}
-
 static void run_script(uint32_t frame)
 {
     while (s_next < s_lines && s_script[s_next].frame <= frame) {
@@ -324,7 +282,18 @@ static void run_script(uint32_t frame)
             sscanf(l->arg, "%x %u", &code, &down);
             mac_key(code, down);
         } else if (strcmp(l->cmd, "type") == 0) {
-            type_text(l->arg);
+            char text[512];
+            size_t n = 0;
+            for (const char *t = l->arg; *t && n < sizeof(text) - 1; t++) {
+                if (t[0] == '\\' && t[1] == 'n') {
+                    text[n++] = '\n';
+                    t++;
+                } else {
+                    text[n++] = *t;
+                }
+            }
+            text[n] = 0;
+            mac_type(text);
         } else if (strcmp(l->cmd, "mouse") == 0) {
             int dx = 0, dy = 0, b = 0;
             sscanf(l->arg, "%d %d %d", &dx, &dy, &b);

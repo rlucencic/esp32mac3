@@ -76,7 +76,9 @@ Console commands: the shared ones (`emu/console.h`) and the Mac's
 relative mouse, `P x y btn` pointer at a screen position (`p` is the
 runtime's profiler), `R <model 0|1> <ram MB> [monitor 0|1]` restart as the
 LC II (4/6/8/10 MB) or the LC III (4/8/16/20 MB) with the 13" or 12"
-monitor, `n` interrupt switch. Touches on the Tab5: the picture is 960x720
+monitor, `n` interrupt switch, `T <text>` type (`\n` Return; `mac_type()`: the US layout's ADB keys, with
+Shift where needed, a key once the Mac has taken the last; the host script's
+`type`). Touches on the Tab5: the picture is 960x720
 at x=160; setup screen Start `t 1065 637`, Model `t 440|795 251`, the
 corner long-press `t 1270 10 2500`. The Memory and Monitor rows follow the
 model (`choice_names()`); the Monitor buttons' second line is the colours

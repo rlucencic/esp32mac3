@@ -632,10 +632,31 @@ static void console_info(char *buf, size_t len)
  *   R <model> <MB> [m] restart as model 0 LC II, 1 LC III, with that RAM (LC II
  *                      4, 6, 8, 10; LC III 4, 8, 16, 20) and monitor (0 13", 1 12")
  *   n                  the programmer's interrupt switch
+ *   T <text>           type it (\n Return; the US layout's keys), after what's
+ *                      still being typed
  */
 static bool console_command(const char *line)
 {
     switch (line[0]) {
+    case 'T': {
+        char text[256];
+        const char *s = line + 1;
+        while (*s == ' ') {
+            s++;
+        }
+        size_t n = 0;
+        for (; *s && n < sizeof(text) - 1; s++) {
+            if (s[0] == '\\' && s[1] == 'n') {
+                text[n++] = '\n';
+                s++;
+            } else {
+                text[n++] = *s;
+            }
+        }
+        text[n] = 0;
+        mac_type(text);
+        return true;
+    }
     case 'k': {
         unsigned code = strtoul(line + 1, NULL, 16);
         mac_key(code, true);
@@ -728,6 +749,7 @@ static const emu_machine_t machine = {
     .status = status,
     .console_info = console_info,
     .console_command = console_command,
+    .typing = mac_typing,
     .every_second = every_second,
 };
 
