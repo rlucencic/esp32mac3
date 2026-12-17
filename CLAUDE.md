@@ -51,7 +51,12 @@ bash -c '. $IDF_PATH/export.sh >/dev/null 2>&1; \
   `tools/sd_folders.ps1` moves an old card's files.
 - `CONFIG_M68K_68030=y` (`sdkconfig.defaults`) makes `../esp32emu`'s
   Musashi a 68030 with its MMU (the `M68K_CPU` choice; `-DM68K_68030` in the
-  host build). Its FPU is always there (both Macs take a 68882 in a slot).
+  host build). Its FPU is always there (both Macs take a 68882 in a slot):
+  `m68k_set_fpu(2)` in `mac_init()` since 2026-12-17, when esp32emu's
+  Musashi stopped running FPU instructions on a 68030 it wasn't told has
+  one (it had given these Macs a 68881's times by that accident; a 68882's
+  times and FSAVE frames now). Not booted since (no Mac ROM on the Mac,
+  the Linux PC or the Pi that day): built for the Tab5 and as sdlmac3.
   `CONFIG_M68K_NO_BUS_ERRORS=y` (`-DM68K_NO_BUS_ERRORS`): the Macs never
   raise a bus error, so Musashi doesn't copy its 16 registers before every
   instruction (see the lessons). The defaults don't change an existing

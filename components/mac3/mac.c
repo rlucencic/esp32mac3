@@ -410,6 +410,11 @@ bool mac_init(const mac_config_t *config)
 
     m68k_init();
     m68k_set_cpu_type(M68K_CPU_TYPE_68030);
+    /* The 68882 in the FPU slot (both Macs take one): esp32emu's Musashi runs
+     * FPU instructions on a 68030 only with it said (2026-12-17; it ran them
+     * as a 68881's before, unasked)
+     */
+    m68k_set_fpu(2);
     if (config->opcode_tables != NULL) {
         m68k_use_table_copies(config->opcode_tables);
     }
