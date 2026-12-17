@@ -55,8 +55,9 @@ bash -c '. $IDF_PATH/export.sh >/dev/null 2>&1; \
   `m68k_set_fpu(2)` in `mac_init()` since 2026-12-17, when esp32emu's
   Musashi stopped running FPU instructions on a 68030 it wasn't told has
   one (it had given these Macs a 68881's times by that accident; a 68882's
-  times and FSAVE frames now). Not booted since (no Mac ROM on the Mac,
-  the Linux PC or the Pi that day): built for the Tab5 and as sdlmac3.
+  times and FSAVE frames now). Checked: built for the Tab5; sdlmac3 on
+  the Pi (its ROMs there) booted System 7.5.5 to the Finder on the LC III
+  and the LC II (8 MB each) at 100%.
   `CONFIG_M68K_NO_BUS_ERRORS=y` (`-DM68K_NO_BUS_ERRORS`): the Macs never
   raise a bus error, so Musashi doesn't copy its 16 registers before every
   instruction (see the lessons). The defaults don't change an existing
