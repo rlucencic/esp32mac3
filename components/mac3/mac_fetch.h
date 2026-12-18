@@ -34,14 +34,17 @@ extern mac_fetch_t mac_fetch;
 unsigned int mac_read_instr_16(unsigned int a);
 
 /* (expanded inside m68kcpu.h's opcode fetch: PMMU_ENABLED and FLAG_S are
- * defined there) */
-#define m68k_read_instr_16(A) __extension__ ({                                          \
-    unsigned int a_ = (A);                                                              \
-    ((a_ & mac_fetch.mask) == mac_fetch.page && PMMU_ENABLED == mac_fetch.mmu &&       \
-     FLAG_S == mac_fetch.s && mac_fetch.ent->tag == mac_fetch.tag &&                    \
-     mac_fetch.ent->phys == mac_fetch.phys)                                             \
-        ? (unsigned int)*(const uint16_t *)(mac_fetch.host + a_)                        \
-        : mac_read_instr_16(a_);                                                        \
-})
+ * defined there, so the macro passes them; a function, not GCC's statement
+ * expression: MSVC's compiler has none)
+ */
+static inline unsigned int mac_fetch_16(unsigned int a, unsigned int mmu, unsigned int s)
+{
+    return ((a & mac_fetch.mask) == mac_fetch.page && mmu == (unsigned int)mac_fetch.mmu && s == mac_fetch.s &&
+            mac_fetch.ent->tag == mac_fetch.tag && mac_fetch.ent->phys == mac_fetch.phys)
+               ? (unsigned int)*(const uint16_t *)(mac_fetch.host + a)
+               : mac_read_instr_16(a);
+}
+
+#define m68k_read_instr_16(A) mac_fetch_16((A), (unsigned int)(PMMU_ENABLED), (unsigned int)(FLAG_S))
 
 #endif
