@@ -2,17 +2,29 @@
 
 Proposed work in priority order. See [Development](README.md#development) for the current project.
 
-1. **Scope 68030 MMU fault delivery.** Start with a host guest program that
-   touches an unmapped or write-protected page. Check translation, fault
-   status, stack frame and restart behavior against a 68030 reference. Boot
-   both models as regression checks before trying virtual memory.
+1. **Scope 68030 MMU fault delivery.** Done (2026-12-20, `esp32emu` Musashi):
+   populated 68030 Format `$A` short bus cycle fault stack frame (`SSW` with
+   `FC`/`DF`/`RW`/`FC2..0` and `Data Cycle Fault Address`) in
+   `m68ki_stack_frame_1010()`/`m68ki_stack_frame_1011()`, switched
+   `m68ki_exception_bus_error()` to Format `$A` on 68020+, added Format
+   `$A`/`$B` `RTE` handling in `m68k_in.c`, and delivered bus errors on
+   68030 MMU faults (`MMUSR_I`, `MMUSR_L`, `MMUSR_W` on write, `MMUSR_S` on
+   user) in `m68kmmu.h` when `M68K_BUS_ERR_ENABLE` is on (without setting
+   `M`/`U` or caching the faulting page). Verified in `musashi/test`
+   (`test_mmu_faults`: unmapped read + write-protected write -> Format `$A`
+   `0xA008`, `SSW`, `PC`, fault addr, descriptor repair + `PFLUSHA` + `RTE`
+   instruction restart) and regression-checked on LC II, LC III, TT, and
+   Falcon.
 
-2. **Exercise the 12-inch display on the Tab5.** Boot the LC II and LC III into
-   512×384 with Thousands enabled, change depth and restart from the saved
-   selection. Compare colour ramps with the host and check the LC II’s expected
-   depth limit at 640×480. First: on the host (2026-11-28) the LC II on the
-   12-inch with PRAM $58 = $84 (thousands) stayed at "Starting Up…" for
-   6000 frames, the build before the line keys too; 8 bits boots.
+2. **Exercise the 12-inch display on the Tab5.** Host investigation done
+   (2026-12-20): LC II on 12-inch (512×384) with `PRAM $58 = $84`
+   (Thousands / 16-bit) boots cleanly to the 16-bit Finder desktop with
+   Extensions Off (Shift) and on System 7.5.5; the hang on `MacOS761.dsk`
+   with Extensions On is a Mac OS 7.6.1 extension (`Get1Resource('code', 1)`)
+   scanning `SysZone` up to its own address (`A2`) for the `0c6f 0064 0006
+   6646` Level-1 interrupt patch and looping (`beq $1ad702`) when its own
+   handle lands below the target in 16-bit mode — not a video/hardware bug.
+   Left: hands-on check on the Tab5.
 
 3. **Translate the LC III's 68030 code into RISC-V.** The LC III gets 9.4 of
    its 25 MHz (37%, since 2026-11-28, with the fetch pointer; 8.1 MHz
