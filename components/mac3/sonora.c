@@ -237,7 +237,8 @@ void sonora_init(void)
     /* A 25 MHz 68030 on a 32-bit bus: Musashi's own timing scaled to it
      * (15.67 / 25), against the LC II's 16-bit bus at 512
      */
-    mac.cpu_scale_native = 160;
+    /* Calibrated to real LC III (25 MHz 68030, 32-bit bus, Speedometer ~6.2) */
+    mac.cpu_scale_native = 208;
     mac.cpu_mhz = 25.0f;
     via_init(&via1, &egret_via1_wiring, EV_VIA1_T1, EV_VIA1_T2);
 }

@@ -285,7 +285,8 @@ void lc_init(void)
     mac.vram_base = VRAM_BASE;
     mac.vram_size = LC_VRAM_SIZE;
     mac.vram_window = LC_VRAM_SIZE;
-    mac.cpu_scale_native = 512;
+    /* Calibrated to real LC II (16 MHz 68030, 16-bit bus + D-cache, Speedometer ~2.7) */
+    mac.cpu_scale_native = 480;
     mac.cpu_mhz = 15.6672f;
     via_init(&via1, &egret_via1_wiring, EV_VIA1_T1, EV_VIA1_T2);
 }
