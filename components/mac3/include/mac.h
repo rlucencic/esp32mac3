@@ -71,6 +71,9 @@ typedef struct {
      * tables, or NULL (read-only data in flash is slow on the ESP32)
      */
     void *opcode_tables;
+
+    /* Optional LocalTalk / AppleTalk LLAP frame TX callback (SCC Channel B SDLC mode) */
+    void (*localtalk_tx)(const uint8_t *frame, int len);
 } mac_config_t;
 
 typedef struct {
@@ -107,6 +110,9 @@ void mac_interrupt_switch(void);
 
 /* Emulate one video frame (60.15 Hz) */
 void mac_run_frame(void);
+
+/* Feed a received LocalTalk / AppleTalk LLAP frame into SCC Channel B (SDLC mode) */
+void mac_localtalk_receive(const uint8_t *frame, int len);
 
 /* The CPU's speed, in 1/1024 of the model's own (the LC II's 68030 at
  * 15.67 MHz on its 16-bit bus, the LC III's at 25 MHz): the machine's time

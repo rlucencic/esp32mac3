@@ -12,10 +12,41 @@
 
 /* ---- SCC at $F04000: A1 = channel A, A2 = data ---- */
 
+#define LT_FRAME_MAX 608
+
 static struct {
     uint8_t pointer;
     uint8_t wr[2][16];
+    uint8_t lt_tx[LT_FRAME_MAX];
+    int lt_tx_len;
+    uint8_t lt_rx[LT_FRAME_MAX];
+    int lt_rx_len, lt_rx_pos;
+    bool lt_rx_eof;
 } scc;
+
+static bool scc_is_sdlc(int ch)
+{
+    return ch == 0 && (scc.wr[0][4] & 0x30) == 0x20;
+}
+
+void mac_localtalk_receive(const uint8_t *frame, int len)
+{
+    if (!frame || len < 3 || len > LT_FRAME_MAX || scc.lt_rx_pos < scc.lt_rx_len) {
+        return;
+    }
+    memcpy(scc.lt_rx, frame, (size_t)len);
+    scc.lt_rx_len = len;
+    scc.lt_rx_pos = 0;
+    scc.lt_rx_eof = false;
+}
+
+static void scc_lt_flush_tx(void)
+{
+    if (scc.lt_tx_len >= 3 && mac.localtalk_tx) {
+        mac.localtalk_tx(scc.lt_tx, scc.lt_tx_len);
+    }
+    scc.lt_tx_len = 0;
+}
 
 void scc_reset(void)
 {
@@ -24,22 +55,33 @@ void scc_reset(void)
 
 uint8_t scc_read(uint32_t address)
 {
-    int ch = (address >> 1) & 1;            /* 1 = A */
+    int ch = (address >> 1) & 1;            /* 1 = A, 0 = B (Printer / LocalTalk) */
     if (address & 4) {
-        return 0;                           /* data: nothing received */
+        if (scc_is_sdlc(ch) && scc.lt_rx_pos < scc.lt_rx_len) {
+            uint8_t b = scc.lt_rx[scc.lt_rx_pos++];
+            scc.lt_rx_eof = (scc.lt_rx_pos >= scc.lt_rx_len);
+            return b;
+        }
+        return 0;
     }
     uint8_t reg = scc.pointer;
     scc.pointer = 0;
     switch (reg) {
     case 0:
-        /* Tx buffer empty, DCD and CTS high, Tx underrun */
-        return 0x04 | 0x08 | 0x20 | 0x40;
+        return (uint8_t)(0x04 | 0x08 | 0x20 | 0x40 | (scc_is_sdlc(ch) && scc.lt_rx_pos < scc.lt_rx_len ? 0x01 : 0x00));
     case 1:
-        return 0x01 | 0x06;                 /* all sent */
+        return (uint8_t)(0x01 | 0x06 | (scc_is_sdlc(ch) && scc.lt_rx_eof ? 0x80 : 0x00));
     case 2:
         return scc.wr[0][2];                /* vector (shared register) */
     case 3:
         return 0;                           /* no interrupts pending */
+    case 8:
+        if (scc_is_sdlc(ch) && scc.lt_rx_pos < scc.lt_rx_len) {
+            uint8_t b = scc.lt_rx[scc.lt_rx_pos++];
+            scc.lt_rx_eof = (scc.lt_rx_pos >= scc.lt_rx_len);
+            return b;
+        }
+        return 0;
     case 12: case 13:
         return scc.wr[ch][reg];
     case 15:
@@ -53,16 +95,35 @@ void scc_write(uint32_t address, uint8_t v)
 {
     int ch = (address >> 1) & 1;
     if (address & 4) {
-        return;                             /* data: sent nowhere */
+        if (scc_is_sdlc(ch) && scc.lt_tx_len < LT_FRAME_MAX) {
+            scc.lt_tx[scc.lt_tx_len++] = v;
+        }
+        return;
     }
     uint8_t reg = scc.pointer;
     scc.pointer = 0;
     if (reg == 0) {
+        uint8_t cmd = (v >> 3) & 7;
+        uint8_t crc_cmd = (v >> 6) & 3;
         scc.pointer = v & 7;
-        if (((v >> 3) & 7) == 1) {
+        if (cmd == 1) {
             scc.pointer |= 8;               /* point high */
+        } else if (cmd == 6 && ch == 0) {
+            scc.lt_rx_eof = false;
+        }
+        if (crc_cmd == 3 && scc_is_sdlc(ch)) {
+            scc_lt_flush_tx();
         }
         return;
+    }
+    if (reg == 8) {
+        if (scc_is_sdlc(ch) && scc.lt_tx_len < LT_FRAME_MAX) {
+            scc.lt_tx[scc.lt_tx_len++] = v;
+        }
+        return;
+    }
+    if (reg == 5 && ch == 0 && (scc.wr[0][5] & 0x08) && !(v & 0x08)) {
+        scc_lt_flush_tx();
     }
     if (reg == 2 || reg == 9) {
         /* Shared between the channels */

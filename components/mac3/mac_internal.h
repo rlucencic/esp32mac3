@@ -132,6 +132,7 @@ typedef struct {
     void (*pram_changed)(void);
     bool pram_dirty;
     void (*disk_ejected)(int drive);
+    void (*localtalk_tx)(const uint8_t *frame, int len);
 } mac_machine_t;
 
 extern mac_machine_t mac;
